@@ -201,6 +201,20 @@
 - `perform()` — синхронно с timeout
 - `PerformWebSocketHandshake()` — WebSocket upgrade
 
+### Streaming
+
+**Response streaming (поддержан):**
+- `Request::async_perform_stream_body(queue)` → `StreamedResponse`
+- `StreamedResponse::ReadChunk(output, deadline)` → `bool` — читает тело чанками, не дожидаясь полного ответа
+- `StreamedResponse::StatusCode()` — приостанавливается до получения заголовков
+- `StreamedResponse::GetHeader()` / `GetHeaders()` / `GetCookies()`
+- Внутри: `concurrent::StringStreamQueue` (producer — cURL callback, consumer — `ReadChunk`)
+- Типичный use case: проксирование больших файлов без буферизации в памяти
+
+**Request body streaming (не реализован):**
+- Методы `data()` и `post()` принимают `std::string` целиком
+- Chunked upload / streaming request body в API отсутствует
+
 ### Cancellation Policy
 
 - `CancellationPolicy::kCancel` — отменять in-flight запросы при отмене task
@@ -225,6 +239,23 @@
 3. **OnGracefulShutdown(deadline)** — graceful shutdown
 4. **OnAllComponentsAreStopping()** — начало остановки
 5. **Destructor**
+
+### Scopes
+
+**Все компоненты — singleton.** Нет понятия `kPrototype`, `kRequestScoped` и т.п.:
+
+- Один инстанс на весь lifetime процесса
+- `FindComponent<T>()` работает **только в конструкторе** компонента — результат сохраняется как поле
+- Нет параметра scope в `FindComponent`: `T& FindComponent()`, `T& FindComponent(string_view name)`, `T* FindComponentOptional()`
+
+**Per-request данные — `RequestContext` (не DI):**
+- `request_context.SetUserData<T>(T{...})` / `GetUserData<T>()` / `GetUserDataOptional<T>()`
+- Это bag для произвольных данных в рамках одного запроса, не dependency injection
+- Используется для передачи данных между middleware и handler
+
+**Паттерн для per-request объектов — Factory:**
+- Component-фабрика (singleton) создаёт новые объекты по требованию
+- Сами объекты компонентами не являются и DI-контейнером не управляются
 
 ### Dynamic Config (Runtime)
 
